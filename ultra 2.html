@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0">
+
+<title>投資AI Pro MAX AUTO</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+  background:#0f172a;
+  color:#e5e7eb;
+  font-family:sans-serif;
+  max-width:900px;
+  margin:auto;
+  padding:15px;
+}
+
+h1,h2,h3{
+  text-align:center;
+}
+
+.card{
+  background:#1e293b;
+  padding:15px;
+  margin:15px 0;
+  border-radius:12px;
+  box-shadow:0 0 10px rgba(0,0,0,0.3);
+}
+
+input, button{
+  width:100%;
+  padding:10px;
+  margin-top:8px;
+  border:none;
+  border-radius:8px;
+  font-size:15px;
+}
+
+button{
+  background:#2563eb;
+  color:white;
+  cursor:pointer;
+}
+
+button:hover{
+  opacity:0.9;
+}
+
+.resultBox{
+  padding:15px;
+  border-radius:10px;
+  margin-top:15px;
+  font-size:24px;
+  font-weight:bold;
+  text-align:center;
+}
+
+.buy{
+  background:#065f46;
+}
+
+.wait{
+  background:#78350f;
+}
+
+.avoid{
+  background:#7f1d1d;
+}
+
+.notice{
+  background:#312e81;
+  padding:10px;
+  border-radius:10px;
+  margin-top:10px;
+  font-size:13px;
+}
+
+.techBox{
+  background:#0f172a;
+  padding:15px;
+  border-radius:10px;
+  margin-top:10px;
+  line-height:1.8;
+}
+
+.small{
+  font-size:13px;
+  color:#94a3b8;
+}
+
+canvas{
+  background:white;
+  border-radius:10px;
+  margin-top:20px;
+}
+
+.loading{
+  text-align:center;
+  margin-top:15px;
+  color:#60a5fa;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>📊 投資AI Pro MAX AUTO</h1>
+
+<div class="card">
+
+<label>銘柄コード</label>
+
+<input id="symbol"
+placeholder="例：IONQ / AAPL / 7203.T">
+
+<div class="notice">
+
+🇯🇵 日本株は .T が必要<br><br>
+
+例：<br>
+・トヨタ → 7203.T<br>
+・任天堂 → 7974.T
+
+</div>
+
+<button onclick="loadStockData()">
+📡 自動分析スタート
+</button>
+
+<div class="loading" id="loading"></div>
+
+</div>
+
+<div class="card">
+
+<h3>📈 AI総合判定</h3>
+
+<div id="result"></div>
+
+</div>
+
+<div class="card">
+
+<h3>📊 テクニカル分析</h3>
+
+<div id="technical"></div>
+
+</div>
+
+<div class="card">
+
+<h3>📉 株価チャート</h3>
+
+<canvas id="chart"></canvas>
+
+</div>
+
+<script>
+
+// =====================
+// APIキー
+// =====================
+
+const API_KEY =
+"DMGHXI6KUTIWF9UO";
+
+// =====================
+
+let chart;
+
+// =====================
+// データ取得
+// =====================
+
+async function loadStockData(){
+
+  let symbol =
+  document.getElementById("symbol").value;
+
+  if(!symbol){
+
+    alert("銘柄コードを入力してください");
+    return;
+
+  }
+
+  document.getElementById("loading")
+  .innerHTML =
+  "📡 データ取得中...";
+
+  let url =
+`https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${symbol}&outputsize=compact&apikey=${API_KEY}`;
+
+  try{
+
+    let response =
+    await fetch(url);
+
+    let data =
+    await response.json();
+
+    console.log(data);
+
+    let series =
+    data["Time Series (Daily)"];
+
+    if(!series){
+
+      alert(
+      "取得失敗\n\n・銘柄コード確認\n・日本株は .T 必須\n・API制限の可能性"
+      );
+
+      document.getElementById("loading")
+      .innerHTML = "";
+
+      return;
+
+    }
+
+    // =====================
+    // データ整理
+    // =====================
+
+    let dates =
+    Object.keys(series)
+    .slice(0,25)
+    .reverse();
+
+    let prices =
+    dates.map(date =>
+      Number(
+        series[date]["4. close"]
+      )
+    );
+
+    let volumes =
+    dates.map(date =>
+      Number(
+        series[date]["5. volume"]
+      )
+    );
+
+    let currentPrice =
+    prices[prices.length - 1];
+
+    // =====================
+    // 分析開始
+    // =====================
+
+    analyze(prices, volumes, currentPrice);
+
+    drawChart(dates, prices);
+
+    document.getElementById("loading")
+    .innerHTML =
+    "✅ 分析完了";
+
+  }catch(error){
+
+    console.log(error);
+
+    alert("通信エラー");
+
+    document.getElementById("loading")
+    .innerHTML = "";
+
+  }
+
+}
+
+// =====================
+// 分析
+// =====================
+
+function analyze(prices, volumes, currentPrice){
+
+  // =====================
+  // 移動平均
+  // =====================
+
+  let ma5 =
+  prices.slice(-5)
+  .reduce((a,b)=>a+b,0) / 5;
+
+  let ma25 =
+  prices.reduce((a,b)=>a+b,0) / 25;
+
+  // =====================
+  // RSI
+  // =====================
+
+  let gains = 0;
+  let losses = 0;
+
+  for(let i=1; i<prices.length; i++){
+
+    let diff =
+    prices[i] - prices[i-1];
+
+    if(diff > 0){
+
+      gains += diff;
+
+    }else{
+
+      losses += Math.abs(diff);
+
+    }
+
+  }
+
+  let rs =
+  gains / (losses || 1);
+
+  let rsi =
+  100 - (100 / (1 + rs));
+
+  // =====================
+  // MACD
+  // =====================
+
+  let ema12 =
+  prices.slice(-12)
+  .reduce((a,b)=>a+b,0) / 12;
+
+  let ema26 =
+  prices.reduce((a,b)=>a+b,0) / 25;
+
+  let macd =
+  ema12 - ema26;
+
+  let signal =
+  macd * 0.8;
+
+  // =====================
+  // 出来高
+  // =====================
+
+  let latestVolume =
+  volumes[volumes.length - 1];
+
+  let avgVolume =
+  volumes.reduce((a,b)=>a+b,0)
+  / volumes.length;
+
+  let volumeStrong =
+  latestVolume > avgVolume;
+
+  // =====================
+  // ゴールデンクロス
+  // =====================
+
+  let cross =
+  ma5 > ma25;
+
+  // =====================
+  // AI判定
+  // =====================
+
+  let score = 0;
+
+  if(cross) score += 2;
+  if(macd > signal) score += 2;
+  if(rsi > 40 && rsi < 70) score += 1;
+  if(volumeStrong) score += 1;
+
+  let result = "";
+  let cls = "";
+
+  if(score >= 5){
+
+    result = "🟢 強い買い";
+    cls = "buy";
+
+  }else if(score >= 3){
+
+    result = "🟡 上昇傾向";
+    cls = "wait";
+
+  }else{
+
+    result = "🔴 注意";
+    cls = "avoid";
+
+  }
+
+  // =====================
+  // RSIコメント
+  // =====================
+
+  let rsiText = "";
+
+  if(rsi >= 70){
+
+    rsiText = "買われすぎ";
+
+  }else if(rsi <= 30){
+
+    rsiText = "売られすぎ";
+
+  }else{
+
+    rsiText = "適正範囲";
+
+  }
+
+  // =====================
+  // 表示
+  // =====================
+
+  document.getElementById("result")
+  .innerHTML =
+  `
+  <div class="resultBox ${cls}">
+    ${result}
+  </div>
+
+  <div class="techBox">
+
+  💰 現在価格：${currentPrice.toFixed(2)}<br><br>
+
+  📊 AIスコア：${score}/6<br><br>
+
+  ${
+    cross
+    ? "🟢 ゴールデンクロス"
+    : "🔴 デッドクロス傾向"
+  }
+
+  </div>
+  `;
+
+  document.getElementById("technical")
+  .innerHTML =
+  `
+  <div class="techBox">
+
+  📈 5日移動平均：${ma5.toFixed(2)}<br>
+  📈 25日移動平均：${ma25.toFixed(2)}<br><br>
+
+  📉 RSI：${rsi.toFixed(2)}
+  （${rsiText}）<br><br>
+
+  📊 MACD：${macd.toFixed(2)}<br>
+  📊 シグナル：${signal.toFixed(2)}<br><br>
+
+  ${
+    macd > signal
+    ? "🟢 MACD強気"
+    : "🔴 MACD弱気"
+  }<br><br>
+
+  ${
+    volumeStrong
+    ? "📊 出来高増加中"
+    : "📉 出来高弱め"
+  }
+
+  </div>
+  `;
+
+}
+
+// =====================
+// チャート
+// =====================
+
+function drawChart(labels, prices){
+
+  let ctx =
+  document.getElementById("chart");
+
+  if(chart){
+
+    chart.destroy();
+
+  }
+
+  chart =
+  new Chart(ctx, {
+
+    type:"line",
+
+    data:{
+
+      labels:labels,
+
+      datasets:[{
+
+        label:"終値",
+
+        data:prices,
+
+        borderColor:"#60a5fa",
+
+        backgroundColor:"rgba(96,165,250,0.2)",
+
+        fill:true,
+
+        tension:0.3
+
+      }]
+    }
+
+  });
+
+}
+
+</script>
+
+</body>
+</html>
